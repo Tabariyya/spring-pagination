@@ -483,6 +483,35 @@ public class QueryBuilderService {
             );
         }
 
+        if ("$within".equals(operatorKey)) {
+            if (!valueNode.isArray() || valueNode.size() != 3
+                    || !valueNode.get(0).isNumber() || !valueNode.get(1).isNumber() || !valueNode.get(2).isNumber()) {
+                throw new IllegalArgumentException(
+                        "$within requires [latitude, longitude, radiusKm] for field: " + fieldName);
+            }
+
+            double latitude = valueNode.get(0).asDouble();
+            double longitude = valueNode.get(1).asDouble();
+            double radiusKm = valueNode.get(2).asDouble();
+            if (latitude < -90 || latitude > 90) {
+                throw new IllegalArgumentException("$within requires a latitude between -90 and 90 for field: " + fieldName);
+            }
+            if (longitude < -180 || longitude > 180) {
+                throw new IllegalArgumentException(
+                        "$within requires a longitude between -180 and 180 for field: " + fieldName);
+            }
+            if (radiusKm <= 0) {
+                throw new IllegalArgumentException("$within requires a positive radiusKm for field: " + fieldName);
+            }
+
+            return Expressions.booleanTemplate(
+                    "function('st_dwithin', {0}, function('st_geogfromtext', {1}), {2}) = true",
+                    fieldPath,
+                    ConstantImpl.create("SRID=4326;POINT(" + longitude + " " + latitude + ")"),
+                    ConstantImpl.create(radiusKm * 1000)
+            );
+        }
+
         Ops queryDslOp = mapMongoOperator(operatorKey);
 
         if (queryDslOp == Ops.IN || queryDslOp == Ops.NOT_IN) {
